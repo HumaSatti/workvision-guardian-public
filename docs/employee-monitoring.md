@@ -11,7 +11,7 @@ WorkVision Guardian's monitoring system provides ethical, privacy-preserving emp
 
 ### Identity Resolution
 - Biometric face recognition for attendance verification
-- pgvector-powered similarity search for fast candidate matching
+- Fast similarity-based candidate matching
 - Human-in-the-loop review for low-confidence identifications
 - Manager review workflow before any identity is confirmed
 
@@ -22,7 +22,7 @@ WorkVision Guardian's monitoring system provides ethical, privacy-preserving emp
 
 ### Dispute Management
 - Employees can dispute any monitoring record
-- Four-level escalation workflow (L1 → L4)
+- Multi-level escalation workflow with configurable rules
 - Manager review required before any HR action
 - Full audit trail of every decision
 

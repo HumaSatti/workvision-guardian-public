@@ -22,7 +22,7 @@ It is built from the ground up as a **multi-tenant SaaS** system, meaning every 
 ### 🏢 Organisation & HR
 - Multi-level organisation structure (tenants → branches → departments)
 - Employee lifecycle management
-- Role-based access control (RBAC) with granular permissions
+- Role-based access control with granular permissions
 - Biometric enrollment and identity management
 
 ### 📅 Workforce Scheduling (Rota)
@@ -34,9 +34,9 @@ It is built from the ground up as a **multi-tenant SaaS** system, meaning every 
 ### 👁️ Employee Monitoring
 - Camera zone management and edge device integration
 - Activity session tracking and productivity scoring
-- Dispute management with escalation workflows
+- Dispute management with multi-level escalation workflows
 - AI-driven identity resolution
-- Biometric face recognition with pgvector similarity search
+- Privacy-preserving biometric face recognition
 - Continuous learning from human-verified decisions
 
 ### 💰 Payroll
@@ -46,13 +46,13 @@ It is built from the ground up as a **multi-tenant SaaS** system, meaning every 
 
 ### 📊 Financial Intelligence (Fin-Intel)
 - Anomaly detection on financial transactions
-- PCI DSS, GDPR, NIST CSF, SOC 2 compliance controls
+- Compliance controls aligned with PCI DSS, GDPR, NIST CSF, SOC 2
 - AI-powered forecasting and reporting
 - Secure file ingestion pipeline
 
 ### 🎧 Customer Helpdesk (AI-Powered)
-- Multi-channel ticket management (email, Shopify, Amazon, social DMs, WhatsApp)
-- AI triage with intent classification (25 intent types across 6 categories)
+- Multi-channel ticket management (email, e-commerce platforms, social DMs, messaging apps)
+- AI triage with intent classification
 - Automatic resolution for high-confidence tickets
 - SLA enforcement with priority matrix
 - Federated learning for continuous AI improvement
@@ -72,61 +72,41 @@ It is built from the ground up as a **multi-tenant SaaS** system, meaning every 
 
 ## Architecture Overview
 
+The platform is delivered as a containerised, multi-tier application:
+
 ```
-┌─────────────────────────────────────────────────────────┐
-│                     Client Browser                       │
-│              React SPA (TypeScript + Vite)              │
-└─────────────────────────┬───────────────────────────────┘
-                          │ HTTPS / WebSocket
-┌─────────────────────────▼───────────────────────────────┐
-│                   Nginx (Reverse Proxy)                  │
-│               SSL termination + routing                  │
-└─────────────────────────┬───────────────────────────────┘
-                          │
-┌─────────────────────────▼───────────────────────────────┐
-│              FastAPI Application (Python 3.11)           │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌───────────┐  │
-│  │   Auth   │ │   API    │ │ Services │ │  WebSocket│  │
-│  │  (JWT)   │ │ Routers  │ │  Layer   │ │  Handlers │  │
-│  └──────────┘ └──────────┘ └──────────┘ └───────────┘  │
-└──────┬──────────────────────────────┬───────────────────┘
-       │                              │
-┌──────▼──────┐              ┌────────▼───────┐
-│  PostgreSQL │              │  Redis / Celery │
-│ (pgvector)  │              │  Task Queue     │
-│ Multi-schema│              │                 │
-│  Isolation  │              └─────────────────┘
+┌─────────────────────────────────────────────┐
+│             Client Browser                  │
+│        Single-Page Application              │
+└──────────────────┬──────────────────────────┘
+                   │ HTTPS / WebSocket
+┌──────────────────▼──────────────────────────┐
+│          Reverse Proxy (TLS edge)           │
+└──────────────────┬──────────────────────────┘
+                   │
+┌──────────────────▼──────────────────────────┐
+│          Application Backend                │
+│   Auth · API · Services · Realtime          │
+└──────┬──────────────────────┬───────────────┘
+       │                      │
+┌──────▼──────┐       ┌───────▼─────────┐
+│  Database   │       │  Cache & Queue  │
+│  (per-tenant│       │  (async tasks)  │
+│   isolation)│       └─────────────────┘
 └─────────────┘
 ```
 
 ### Multi-Tenant Isolation
-Each tenant organisation gets a **dedicated PostgreSQL schema** — tenant A can never access tenant B's data, even if they share the same database instance. Row-level security (RLS) is enforced at the database layer as an additional safeguard.
+Each tenant organisation gets a **dedicated database schema** — tenant A can never access tenant B's data, even if they share the same database instance. Row-level security is enforced at the database layer as an additional safeguard.
 
 ### AI / ML Pipeline
 - **Demand Forecasting** — predicts staffing needs from historical patterns
 - **Skill Matching** — matches employees to workstations using embedding similarity
-- **Schedule Optimisation** — genetic algorithm for shift optimisation
-- **Face Recognition** — pgvector HNSW index for sub-millisecond candidate retrieval
-- **Intent Classification** — fine-tunable DistilBERT model for helpdesk triage
+- **Schedule Optimisation** — algorithmic shift optimisation
+- **Face Recognition** — sub-millisecond identity matching with consent gating
+- **Intent Classification** — fine-tunable language model for helpdesk triage
 - **Anomaly Detection** — statistical models for financial anomaly identification
-- **Federated Learning** — privacy-preserving model improvement across tenants with differential privacy (ε budget enforcement)
-
----
-
-## Technology Stack
-
-| Layer | Technology |
-|-------|-----------|
-| Backend API | Python 3.11, FastAPI |
-| Frontend | React 18, TypeScript, Vite |
-| Database | PostgreSQL 15 with pgvector |
-| Cache / Queue | Redis 7, Celery |
-| Containerisation | Docker, Docker Compose |
-| Reverse Proxy | Nginx |
-| Authentication | JWT (RS256) |
-| AI/ML | PyTorch, Transformers (DistilBERT), pgvector |
-| CI/CD | GitHub Actions |
-| Security | Argon2 password hashing, AES-256 encrypted backups |
+- **Federated Learning** — privacy-preserving model improvement across tenants with differential-privacy guarantees
 
 ---
 
@@ -135,12 +115,12 @@ Each tenant organisation gets a **dedicated PostgreSQL schema** — tenant A can
 WorkVision Guardian is built with **security-first principles**:
 
 - **Zero Trust** — every request is authenticated and authorised; no implicit trust
-- **JWT Authentication** — all API endpoints require a valid token (RS256 signed)
+- **Token-Based Authentication** — all API endpoints require a valid signed token
 - **Role-Based Access Control** — granular permissions per module per role
-- **Tenant Isolation** — dedicated database schemas with RLS enforcement
-- **Encrypted Backups** — AES-256-CBC with PBKDF2 (600,000 iterations)
+- **Tenant Isolation** — dedicated database schemas with row-level security
+- **Encrypted Backups** — strong symmetric encryption with key derivation
 - **Biometric Privacy** — encrypted biometric templates; GDPR erasure supported
-- **Differential Privacy** — federated learning bounded by configurable ε budget
+- **Differential Privacy** — federated learning bounded by configurable privacy budget
 - **Audit Trail** — every data change logged with user, timestamp, and diff
 - **File Upload Security** — all uploads scanned before write-to-disk
 
@@ -160,15 +140,15 @@ The platform is designed to support compliance with:
 
 ## Deployment
 
-WorkVision Guardian is deployed as a containerised stack using Docker Compose (development) and supports production deployment behind Nginx with SSL.
+WorkVision Guardian is delivered as a containerised stack and supports production deployment behind a TLS-terminating reverse proxy.
 
-Automated CI/CD via GitHub Actions handles:
-- Backend test suite (pytest with PostgreSQL service)
-- Frontend build verification (TypeScript + Vite)
-- Code quality checks (Black, isort, Flake8)
-- Security scanning (Trivy)
-- Docker image build and push
-- Staging and production deployment via SSH
+Automated CI/CD handles:
+- Backend test suite
+- Frontend build verification
+- Code quality checks
+- Security scanning
+- Container image build and push
+- Staging and production deployment
 
 ---
 
@@ -176,12 +156,12 @@ Automated CI/CD via GitHub Actions handles:
 
 | Module | Status | Highlights |
 |--------|--------|-----------|
-| Organisation & HR | ✅ Production Ready | Multi-level hierarchy, 6-column audit models |
+| Organisation & HR | ✅ Production Ready | Multi-level hierarchy, full audit trail |
 | Workforce Scheduling | ✅ Production Ready | WTD enforcement, AI-assisted planning |
-| Employee Monitoring | ✅ Production Ready | Phase 1–4B complete, pgvector face index |
+| Employee Monitoring | ✅ Production Ready | Privacy-preserving identity resolution |
 | Payroll | ✅ Production Ready | Multi-currency, audit trail |
-| Financial Intelligence | ✅ Production Ready | 14 models, 27 services, AI anomaly detection |
-| Customer Helpdesk | ✅ Production Ready | 25 intents, multi-channel, federated learning |
+| Financial Intelligence | ✅ Production Ready | AI anomaly detection + forecasting |
+| Customer Helpdesk | ✅ Production Ready | Multi-channel, federated learning |
 | Compliance | ✅ Production Ready | GDPR, PCI DSS, WTD, SOC 2 |
 | Uniform Detection | ✅ Production Ready | CV-based, human review gate |
 | Rota ↔ Monitoring | ✅ Production Ready | Real-time shift-activity linking |
