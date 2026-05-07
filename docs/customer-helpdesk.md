@@ -7,13 +7,13 @@ WorkVision Guardian's AI-powered Customer Helpdesk is designed for e-commerce an
 | Channel | Type |
 |---------|------|
 | Email | Inbound/Outbound |
-| Shopify | Orders, refunds, returns |
-| Amazon FBA | SP-API notifications |
+| E-commerce | Orders, refunds, returns |
+| E-commerce Platfrom FBA | SP-API notifications |
 | TikTok Shop | Order management |
 | Facebook DM | Social support |
 | Instagram DM | Social support |
 | WhatsApp | Messaging |
-| Royal Mail | Delivery tracking |
+| Courier services| Delivery tracking |
 | Trustpilot | Review management |
 
 ## AI Triage System
@@ -21,11 +21,11 @@ WorkVision Guardian's AI-powered Customer Helpdesk is designed for e-commerce an
 Every incoming ticket is automatically classified by our AI engine:
 
 **6 Intent Categories with 25 specific intents:**
-- Order Issues (tracking, delays, cancellations, address changes)
-- Product Issues (damaged, defective, wrong item, compatibility)
-- Returns & Refunds (return requests, refund status, warranty)
-- General Queries (product info, usage guides, compatibility)
-- Complaints (customer service, delivery, quality)
+- Order Issues 
+- Product Issues 
+- Returns & Refunds
+- General Queries 
+- Complaints 
 - Feedback (positive, negative, suggestions)
 
 ## Resolution Flow
