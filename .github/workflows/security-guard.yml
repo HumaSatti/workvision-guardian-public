@@ -1,0 +1,221 @@
+name: 🔒 Security Guard — Block Sensitive Content
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: ['**']
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  security-scan:
+    name: Scan for Sensitive Content
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # ── RULE 1: Block forbidden file types ──────────────────────────────
+      - name: Check for forbidden file types
+        id: file-check
+        run: |
+          FORBIDDEN=$(git ls-files | grep -E '\.(py|ts|tsx|js|jsx|mjs|cjs|sql|sh|bash|env|pem|key|p12|pfx|crt|cer|yml|yaml|json|toml|cfg|ini|conf)$' \
+            | grep -vE '^(\.github/|scripts/check-safe-to-publish\.sh|scripts/install-git-hooks\.sh)' \
+            || true)
+
+          if [ -n "$FORBIDDEN" ]; then
+            echo "FOUND=true" >> $GITHUB_OUTPUT
+            echo ""
+            echo "::error::🚨 BLOCKED — Forbidden file types found:"
+            echo "$FORBIDDEN" | while read f; do echo "  ❌ $f"; done
+            echo ""
+            echo "Only .md, .txt, .rst, and .png/.jpg/.svg image files are allowed in this public repo."
+            exit 1
+          fi
+          echo "FOUND=false" >> $GITHUB_OUTPUT
+          echo "✅ No forbidden file types found"
+
+      # ── RULE 2: Scan for credentials and secrets ────────────────────────
+      - name: Scan for credentials and secrets
+        id: cred-check
+        run: |
+          FOUND=false
+
+          # GitHub tokens
+          if git ls-files | xargs grep -lE 'ghp_[A-Za-z0-9]{36,}|ghs_[A-Za-z0-9]{36,}|gho_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{36,}' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 GitHub token pattern detected in files"
+            FOUND=true
+          fi
+
+          # AWS keys
+          if git ls-files | xargs grep -lE 'AKIA[0-9A-Z]{16}' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 AWS access key pattern detected"
+            FOUND=true
+          fi
+
+          # OpenAI / Anthropic keys
+          if git ls-files | xargs grep -lE 'sk-[A-Za-z0-9]{32,}|sk-ant-[A-Za-z0-9\-_]{32,}' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 AI API key pattern detected"
+            FOUND=true
+          fi
+
+          # Database connection strings with embedded credentials
+          if git ls-files | xargs grep -lE 'postgresql://[^/\s]+:[^@\s]+@|mysql://[^/\s]+:[^@\s]+@|mongodb\+srv?://[^/\s]+:[^@\s]+@' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 Database connection string with credentials detected"
+            FOUND=true
+          fi
+
+          # Private key blocks
+          if git ls-files | xargs grep -lE '-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 Private key block detected"
+            FOUND=true
+          fi
+
+          # JWT tokens (base64 eyJ... with two dots = header.payload.sig)
+          if git ls-files | xargs grep -lE 'eyJ[A-Za-z0-9+/=]{20,}\.[A-Za-z0-9+/=]{20,}\.[A-Za-z0-9+/=_-]{20,}' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 JWT token detected"
+            FOUND=true
+          fi
+
+          # Password = "value" or password: value patterns
+          if git ls-files | xargs grep -lEi '(password|passwd|pwd)\s*[:=]\s*["\x27][^"\x27\s]{4,}["\x27]' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 Hardcoded password value detected"
+            FOUND=true
+          fi
+
+          # Secret key or API key with literal value
+          if git ls-files | xargs grep -lEi '(secret_key|api_key|auth_token)\s*[:=]\s*["\x27][^"\x27\s]{8,}["\x27]' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 Hardcoded secret/API key value detected"
+            FOUND=true
+          fi
+
+          if [ "$FOUND" = "true" ]; then
+            echo "FOUND=true" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+          echo "FOUND=false" >> $GITHUB_OUTPUT
+          echo "✅ No credentials or secrets found"
+
+      # ── RULE 3: Scan for internal infrastructure details ────────────────
+      - name: Scan for internal infrastructure details
+        id: infra-check
+        run: |
+          FOUND=false
+
+          # Internal tenant schema names (e.g. tenant_org_nonstop_blessings_lt_905d18)
+          if git ls-files | xargs grep -lE 'tenant_[a-z0-9_]{15,}' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 Internal tenant schema name detected"
+            FOUND=true
+          fi
+
+          # Docker container names used in the private project
+          if git ls-files | xargs grep -lE 'gpuai-lab-(web|db|redis|frontend|worker|celery|beat)' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 Internal Docker container name detected"
+            FOUND=true
+          fi
+
+          # Private internal IP addresses
+          if git ls-files | xargs grep -lE '192\.168\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[0-1])\.[0-9]{1,3}\.[0-9]{1,3}' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 Internal IP address detected"
+            FOUND=true
+          fi
+
+          # Raw UUIDs (could be internal tenant/org IDs)
+          if git ls-files | xargs grep -lE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 UUID detected — internal IDs must not appear in public content"
+            FOUND=true
+          fi
+
+          # Internal hostnames / DB host patterns
+          if git ls-files | xargs grep -lEi '@(db|redis|web|worker|localhost|127\.0\.0\.1):[0-9]' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 Internal hostname/port pattern detected"
+            FOUND=true
+          fi
+
+          if [ "$FOUND" = "true" ]; then
+            echo "FOUND=true" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+          echo "FOUND=false" >> $GITHUB_OUTPUT
+          echo "✅ No internal infrastructure details found"
+
+      # ── RULE 4: Block source code patterns in .md files ─────────────────
+      - name: Scan for source code patterns in docs
+        id: code-check
+        run: |
+          FOUND=false
+
+          # Python function/class definitions that indicate real source code
+          if git ls-files '*.md' '*.txt' | xargs grep -lE '^(def |class |import |from .+ import |@router\.|@app\.)' 2>/dev/null | grep -q .; then
+            echo "::warning::⚠️  Python-style code patterns found in docs — review if intentional (generic examples allowed)"
+          fi
+
+          # FastAPI route decorators (real endpoint paths)
+          if git ls-files '*.md' '*.txt' | xargs grep -lE '@(router|app)\.(get|post|put|delete|patch)\s*\(' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 Real API endpoint decorator found — do not expose internal API structure"
+            FOUND=true
+          fi
+
+          # SQLAlchemy model column definitions (internal schema exposure)
+          if git ls-files '*.md' '*.txt' | xargs grep -lE 'Column\((String|Integer|Boolean|UUID|DateTime|ForeignKey)' 2>/dev/null | grep -q .; then
+            echo "::error::🚨 SQLAlchemy model definition found — internal database schema must not be public"
+            FOUND=true
+          fi
+
+          if [ "$FOUND" = "true" ]; then
+            echo "FOUND=true" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+          echo "FOUND=false" >> $GITHUB_OUTPUT
+          echo "✅ No prohibited source code patterns found"
+
+      # ── ALERT: Create GitHub issue if any check failed ──────────────────
+      - name: Create alert issue on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const sha = context.sha.substring(0, 7);
+            const actor = context.actor;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `🚨 BLOCKED: Sensitive content detected in commit ${sha} by @${actor}`,
+              body: [
+                `## ⚠️ Security Guard Alert`,
+                ``,
+                `A push to this public repository was **blocked** because sensitive or forbidden content was detected.`,
+                ``,
+                `| Field | Value |`,
+                `|-------|-------|`,
+                `| **Commit** | \`${context.sha}\` |`,
+                `| **Branch** | \`${context.ref}\` |`,
+                `| **Pushed by** | @${actor} |`,
+                `| **Workflow run** | [View details](${runUrl}) |`,
+                ``,
+                `## What to do`,
+                ``,
+                `1. **Do NOT force-push** — this will make the commit history harder to clean`,
+                `2. Review the [workflow run](${runUrl}) to see exactly what was flagged`,
+                `3. Remove the sensitive content from your local branch`,
+                `4. Run \`scripts/check-safe-to-publish.sh\` locally before pushing again`,
+                `5. If credentials were accidentally pushed, **rotate them immediately**`,
+                ``,
+                `## Prevention`,
+                ``,
+                `Install the local pre-commit hook to catch issues before they reach GitHub:`,
+                `\`\`\`bash`,
+                `bash scripts/install-git-hooks.sh`,
+                `\`\`\``,
+              ].join('\n'),
+              labels: ['security-alert', 'blocked'],
+            });
